@@ -1,0 +1,74 @@
+services:
+
+  app:
+    image: nextcloud
+    labels:
+      - "traefik.enable=true"
+
+      # - "traefik.http.routers.${STACK}_web.rule=Host(`${SUBDOMAIN}${HOSTNAME}`)"
+      # - "traefik.http.routers.${STACK}_web.service=${STACK}_web_serv"
+      # - "traefik.http.services.${STACK}_web_serv.loadbalancer.server.port=80"
+      # - "traefik.http.services.${STACK}_web_serv.loadbalancer.server.scheme=http"
+      # - "traefik.http.routers.${STACK}_web.entrypoints=web"
+
+      - "traefik.http.routers.${STACK}_webs.rule=Host(`${SUBDOMAIN}${HOSTNAME}`)"
+      - "traefik.http.routers.${STACK}_webs.service=${STACK}_webs_serv"
+      - "traefik.http.services.${STACK}_webs_serv.loadbalancer.server.port=80"
+      - "traefik.http.services.${STACK}_webs_serv.loadbalancer.server.scheme=http"
+      - "traefik.http.routers.${STACK}_webs.entrypoints=webs"
+      - "traefik.http.routers.${STACK}_webs.tls=true"
+      # - "traefik.http.routers.${STACK}_webs.tls.certresolver=cloudflare"
+      - "traefik.http.routers.${STACK}_webs.tls.domains[0].main=${HOSTNAME}"
+      - "traefik.http.routers.${STACK}_webs.tls.domains[0].sans=*.${HOSTNAME}"
+
+      - "traefik.http.routers.${STACK}_webs.middlewares=nextcloud_redirectregex@docker"
+      - "traefik.http.middlewares.nextcloud_redirectregex.redirectregex.permanent=true"
+      - "traefik.http.middlewares.nextcloud_redirectregex.redirectregex.regex=https://(.*)/.well-known/(?:card|cal)dav"
+      - "traefik.http.middlewares.nextcloud_redirectregex.redirectregex.replacement=https://$${1}/remote.php/dav"
+    # ports:
+    #   - 8080:80
+    depends_on:
+      - db
+    volumes:
+      - ${VOL}/${STACK}/nextcloud/html:/var/www/html
+    environment:
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_HOST=${STACK_NAME}_db
+    networks:
+      traefik_overlay:
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: '1' #1x3GHz
+          memory: 2048M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+  db:
+    container_name: ${STACK_NAME}_db
+    image: mariadb:10.6
+    command: --transaction-isolation=READ-COMMITTED --log-bin=binlog --binlog-format=ROW
+    volumes:
+      - ${VOL}/${STACK}/mariadb/data:/var/lib/mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+    networks:
+      traefik_overlay:
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: '1' #1x3GHz
+          memory: 2048M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+networks:
+  traefik_overlay:
+    external: true
