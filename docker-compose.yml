@@ -21,12 +21,19 @@ services:
       - "traefik.http.routers.${STACK}_webs.tls.domains[0].main=${HOSTNAME}"
       - "traefik.http.routers.${STACK}_webs.tls.domains[0].sans=*.${HOSTNAME}"
 
-      - "traefik.http.routers.${STACK}_webs.middlewares=nextcloud_redirectregex@docker"
+      - "traefik.http.routers.${STACK}_webs.middlewares=nextcloud_redirectregex@docker,nextcloud-buffering@docker"
+      - "traefik.http.middlewares.nextcloud-buffering.buffering.maxRequestBodyBytes=0"
       - "traefik.http.middlewares.nextcloud_redirectregex.redirectregex.permanent=true"
       - "traefik.http.middlewares.nextcloud_redirectregex.redirectregex.regex=https://(.*)/.well-known/(?:card|cal)dav"
       - "traefik.http.middlewares.nextcloud_redirectregex.redirectregex.replacement=https://$${1}/remote.php/dav"
     # ports:
     #   - 8080:80
+    command: >
+      bash -c "
+      echo 'default_socket_timeout=3600' > /usr/local/etc/php/conf.d/timeout.ini &&
+      echo 'max_input_time=3600' >> /usr/local/etc/php/conf.d/timeout.ini &&
+      apache2-foreground
+      "
     depends_on:
       - db
     volumes:
@@ -36,6 +43,9 @@ services:
       - MYSQL_DATABASE=${MYSQL_DATABASE}
       - MYSQL_USER=${MYSQL_USER}
       - MYSQL_HOST=${STACK_NAME}_db
+      - PHP_UPLOAD_LIMIT=10G
+      - PHP_MEMORY_LIMIT=1024M
+      - APACHE_BODY_LIMIT=10737418240
     networks:
       traefik_overlay:
     deploy:
